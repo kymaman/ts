@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Подключение ПК к Tailscale</title>
+  <style>
+    :root {
+      --bg: #09090b;
+      --card: #141417;
+      --surf: #1f1f24;
+      --line: #2a2a32;
+      --line-strong: #3b3b46;
+      --tx: #fafafa;
+      --tx2: #b4b4bd;
+      --tx3: #9ca3af;
+      --pri: #fafafa;
+      --pri-fg: #09090b;
+      --ok: #4ade80;
+      --ok-bg: rgba(74, 222, 128, 0.12);
+      --ok-line: rgba(74, 222, 128, 0.32);
+      --err: #fca5a5;
+      --err-bg: rgba(239, 68, 68, 0.14);
+      --err-line: rgba(239, 68, 68, 0.34);
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--tx);
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px 32px;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 440px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .head {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .mark {
+      width: 40px;
+      height: 40px;
+      flex: 0 0 auto;
+      border-radius: 10px;
+      background: var(--surf);
+      border: 1px solid var(--line-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--tx);
+    }
+
+    .mark svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 600;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+
+    .sub {
+      margin: 4px 0 0;
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--tx2);
+    }
+
+    .flow {
+      margin: 0 0 18px;
+      padding: 12px 14px 10px;
+      border-radius: 12px;
+      background: var(--surf);
+      border: 1px solid var(--line);
+    }
+
+    .flow svg {
+      display: block;
+      width: 100%;
+      height: 66px;
+    }
+
+    .flow-labels {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 6px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--tx2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .flow-labels b {
+      display: block;
+      color: var(--tx);
+      font-weight: 500;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    label.lbl {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--tx2);
+      margin-bottom: 8px;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    input.ctrl {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line-strong);
+      background: var(--surf);
+      color: var(--tx);
+      font-size: 15px;
+      font-weight: 400;
+      outline: none;
+      transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+    }
+
+    input.ctrl::placeholder {
+      color: var(--tx3);
+    }
+
+    input.ctrl:focus {
+      border-color: var(--tx);
+    }
+
+    input.pin {
+      padding-right: 44px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.08em;
+    }
+
+    .eye-btn {
+      position: absolute;
+      right: 4px;
+      width: 36px;
+      height: 36px;
+      border: none;
+      background: transparent;
+      color: var(--tx3);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      transition: color 0.14s var(--ease), transform 0.12s var(--ease);
+    }
+
+    .eye-btn:hover {
+      color: var(--tx);
+    }
+
+    .eye-btn:active {
+      transform: scale(0.96);
+    }
+
+    .eye-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--surf);
+      border: 1px solid var(--line);
+    }
+
+    .seg-btn {
+      min-height: 36px;
+      padding: 6px 8px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--tx2);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.16s var(--ease), color 0.16s var(--ease), transform 0.12s var(--ease);
+    }
+
+    .seg-btn:hover {
+      color: var(--tx);
+    }
+
+    .seg-btn:active {
+      transform: scale(0.98);
+    }
+
+    .seg-btn[aria-checked="true"] {
+      background: var(--pri);
+      color: var(--pri-fg);
+      font-weight: 600;
+    }
+
+    .hint {
+      margin: 8px 0 0;
+      font-size: 12px;
+      color: var(--tx3);
+      line-height: 1.45;
+    }
+
+    .hint code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--tx2);
+      font-size: 12px;
+    }
+
+    .cta {
+      width: 100%;
+      min-height: 46px;
+      margin-top: 8px;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 12px;
+      background: var(--pri);
+      color: var(--pri-fg);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: opacity 0.16s var(--ease), transform 0.12s var(--ease);
+    }
+
+    .cta:hover {
+      opacity: 0.92;
+    }
+
+    .cta:active {
+      transform: scale(0.98);
+    }
+
+    .cta:disabled {
+      opacity: 0.55;
+      cursor: default;
+      transform: none;
+    }
+
+    .cta svg {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 auto;
+    }
+
+    .banner {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.45;
+      display: none;
+    }
+
+    .banner.show {
+      display: block;
+    }
+
+    .banner.err {
+      background: var(--err-bg);
+      border: 1px solid var(--err-line);
+      color: var(--err);
+    }
+
+    .banner.ok {
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-line);
+      color: var(--ok);
+    }
+
+    .steps {
+      margin: 12px 0 0;
+      padding: 16px 20px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      list-style: none;
+    }
+
+    .steps li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--tx2);
+    }
+
+    .steps li + li {
+      margin-top: 12px;
+    }
+
+    .step-num {
+      width: 22px;
+      height: 22px;
+      flex: 0 0 auto;
+      border-radius: 999px;
+      background: var(--surf);
+      border: 1px solid var(--line-strong);
+      color: var(--tx);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+
+    .steps strong {
+      color: var(--tx);
+      font-weight: 500;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--tx);
+    }
+
+    @media (max-width: 420px) {
+      .card {
+        padding: 20px 16px;
+      }
+
+      .steps {
+        padding: 14px 16px;
+      }
+
+      .seg-btn {
+        font-size: 12px;
+        padding: 6px 4px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="card">
+      <div class="head">
+        <div class="mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6l7-3z"/>
+            <path d="M9.5 12.2l1.8 1.8 3.6-3.8"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Подключение ПК к Tailscale</h1>
+          <p class="sub">Одноразовый Windows-файл: Tailscale, OpenSSH и SSH-доступ</p>
+        </div>
+      </div>
+
+      <div class="flow" aria-label="Схема одностороннего подключения">
+        <svg viewBox="0 0 360 66" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Схема подключения: Ваши устройства -> Tailscale -> Новый ПК">
+          <line x1="68" y1="33" x2="152" y2="33" stroke="#3b3b46" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <path d="M146 28l7 5-7 5" stroke="#4ade80" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="208" y1="33" x2="292" y2="33" stroke="#3b3b46" stroke-width="1.5"/>
+          <path d="M286 28l7 5-7 5" stroke="#fafafa" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="28" y="13" width="40" height="40" rx="10" fill="#141417" stroke="#3b3b46" stroke-width="1.25"/>
+          <path d="M41 28h14M41 33h14M41 38h9" stroke="#fafafa" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="180" cy="33" r="22" fill="#141417" stroke="#4ade80" stroke-opacity="0.55" stroke-width="1.25"/>
+          <circle cx="180" cy="33" r="4" fill="#4ade80"/>
+          <circle cx="171" cy="25" r="2" fill="#a1a1aa"/>
+          <circle cx="189" cy="25" r="2" fill="#a1a1aa"/>
+          <circle cx="171" cy="41" r="2" fill="#a1a1aa"/>
+          <circle cx="189" cy="41" r="2" fill="#a1a1aa"/>
+          <rect x="292" y="13" width="40" height="40" rx="10" fill="#141417" stroke="#3b3b46" stroke-width="1.25"/>
+          <rect x="301" y="23" width="22" height="15" rx="2.5" stroke="#fafafa" stroke-width="1.5"/>
+          <path d="M307 43h10" stroke="#a1a1aa" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <div class="flow-labels">
+          <span><b>Ваши узлы</b>вход по SSH</span>
+          <span><b>Tailscale</b>ключ на 1 ч</span>
+          <span><b>Новый ПК</b>только на вход</span>
+        </div>
+      </div>
+
+      <form id="dlForm" novalidate>
+        <div class="field">
+          <label class="lbl" for="pinInput">Пароль доступа</label>
+          <div class="input-wrap">
+            <input
+              class="ctrl pin"
+              id="pinInput"
+              name="pin"
+              type="password"
+              inputmode="numeric"
+              autocomplete="current-password"
+              placeholder="Введите пароль"
+              autofocus
+              required
+            >
+            <button type="button" class="eye-btn" id="togglePin" aria-label="Показать пароль">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/>
+                <circle cx="12" cy="12" r="2.5"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="lbl">Тег устройства</label>
+          <div class="seg" role="radiogroup" aria-label="Тег устройства">
+            <button type="button" class="seg-btn" role="radio" aria-checked="true" data-tag="ostalnye">Остальные</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-tag="classroom">Аудитория</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-tag="laptop">Ноутбук</button>
+          </div>
+          <p class="hint" id="tagHint">
+            Односторонний доступ (<code id="tagCode">tag:ostalnye</code>): вы заходите на этот ПК, сам ПК не видит ваши серверы.
+          </p>
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="hostInput">Имя компьютера (необязательно)</label>
+          <input
+            class="ctrl"
+            id="hostInput"
+            name="hostname"
+            type="text"
+            maxlength="40"
+            autocomplete="off"
+            placeholder="Оставьте пустым для автоимени"
+          >
+        </div>
+
+        <button class="cta" id="dlBtn" type="submit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 4v11"/>
+            <path d="M7.5 11.5L12 16l4.5-4.5"/>
+            <path d="M4 20h16"/>
+          </svg>
+          <span id="dlBtnText">Скачать .bat</span>
+        </button>
+
+        <div class="banner err" id="errBanner" role="alert"></div>
+        <div class="banner ok" id="okBanner" role="status"></div>
+      </form>
+    </section>
+
+    <ol class="steps">
+      <li>
+        <span class="step-num">1</span>
+        <span>Введите пароль и нажмите <strong>Скачать .bat</strong>. На каждый клик выпускается новый ключ на 1 час.</span>
+      </li>
+      <li>
+        <span class="step-num">2</span>
+        <span>Откройте <span class="mono">connect-tailscale.bat</span> на целевом Windows-ПК и подтвердите права администратора.</span>
+      </li>
+      <li>
+        <span class="step-num">3</span>
+        <span>Через 20–40 секунд компьютер появится в Tailscale с тегом <span class="mono" id="stepTag">tag:ostalnye</span> и открытым SSH по ключу.</span>
+      </li>
+    </ol>
+  </main>
+
+  <script>
+    (function () {
+      const form = document.getElementById('dlForm');
+      const pinInput = document.getElementById('pinInput');
+      const hostInput = document.getElementById('hostInput');
+      const togglePin = document.getElementById('togglePin');
+      const segBtns = Array.from(document.querySelectorAll('.seg-btn'));
+      const tagCode = document.getElementById('tagCode');
+      const stepTag = document.getElementById('stepTag');
+      const dlBtn = document.getElementById('dlBtn');
+      const dlBtnText = document.getElementById('dlBtnText');
+      const errBanner = document.getElementById('errBanner');
+      const okBanner = document.getElementById('okBanner');
+
+      let activeTag = 'ostalnye';
+
+      function setBanner(el, msg) {
+        errBanner.classList.remove('show');
+        okBanner.classList.remove('show');
+        if (msg) {
+          el.textContent = msg;
+          el.classList.add('show');
+        }
+      }
+
+      togglePin.addEventListener('click', function () {
+        const isPwd = pinInput.type === 'password';
+        pinInput.type = isPwd ? 'text' : 'password';
+        togglePin.setAttribute('aria-label', isPwd ? 'Скрыть пароль' : 'Показать пароль');
+      });
+
+      segBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeTag = btn.getAttribute('data-tag') || 'ostalnye';
+          segBtns.forEach(function (other) {
+            other.setAttribute('aria-checked', other === btn ? 'true' : 'false');
+          });
+          const fullTag = 'tag:' + activeTag;
+          tagCode.textContent = fullTag;
+          stepTag.textContent = fullTag;
+        });
+      });
+
+      form.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        setBanner(errBanner, '');
+
+        const pin = pinInput.value.trim();
+        if (!pin) {
+          setBanner(errBanner, 'Введите пароль доступа.');
+          pinInput.focus();
+          return;
+        }
+
+        const hostname = hostInput.value.trim().toLowerCase();
+        if (hostname && !/^[a-z0-9-]{1,40}$/.test(hostname)) {
+          setBanner(errBanner, 'Имя ПК может содержать только латинские буквы, цифры и дефис.');
+          hostInput.focus();
+          return;
+        }
+
+        dlBtn.disabled = true;
+        dlBtnText.textContent = 'Выпускаю ключ...';
+
+        const API_URL = location.hostname === 'kymaman.github.io'
+          ? 'https://n1-work.tail9ca33c.ts.net/ts-connect/download'
+          : (location.pathname.startsWith('/ts-connect') ? '/ts-connect/download' : '/ts/download');
+
+        try {
+          const resp = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin: pin, tag: activeTag, hostname: hostname })
+          });
+
+          if (!resp.ok) {
+            let msg = 'Не удалось выпустить установщик.';
+            try {
+              const data = await resp.json();
+              if (data && data.error) msg = data.error;
+            } catch (_) {}
+            setBanner(errBanner, msg);
+            return;
+          }
+
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'connect-tailscale.bat';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+
+          setBanner(okBanner, 'Файл connect-tailscale.bat скачан. Одноразовый ключ действует 1 час.');
+        } catch (_) {
+          setBanner(errBanner, 'Ошибка сети при обращении к серверу.');
+        } finally {
+          dlBtn.disabled = false;
+          dlBtnText.textContent = 'Скачать .bat';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
