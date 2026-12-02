@@ -493,8 +493,16 @@
           <span id="dlBtnText">Скачать .bat</span>
         </button>
 
-        <div class="banner err" id="errBanner" role="alert"></div>
+        <div class="banner err" id="errBanner" role="alert">
+          <span id="errText"></span>
+          <button type="button" id="directFallbackBtn" style="display:none;margin-top:8px;padding:6px 10px;border-radius:8px;border:1px solid var(--err-line);background:transparent;color:var(--tx);font-size:12px;cursor:pointer;">Скачать напрямую через форму</button>
+        </div>
         <div class="banner ok" id="okBanner" role="status"></div>
+      </form>
+      <form id="nativeFallbackForm" method="POST" action="https://n1-work.tail9ca33c.ts.net/ts-connect/download" style="display:none;">
+        <input type="hidden" name="pin" id="fbPin">
+        <input type="hidden" name="tag" id="fbTag">
+        <input type="hidden" name="hostname" id="fbHostname">
       </form>
     </section>
 
@@ -526,18 +534,33 @@
       const dlBtn = document.getElementById('dlBtn');
       const dlBtnText = document.getElementById('dlBtnText');
       const errBanner = document.getElementById('errBanner');
+      const errText = document.getElementById('errText');
+      const directFallbackBtn = document.getElementById('directFallbackBtn');
+      const nativeFallbackForm = document.getElementById('nativeFallbackForm');
       const okBanner = document.getElementById('okBanner');
 
       let activeTag = 'ostalnye';
 
-      function setBanner(el, msg) {
+      function setBanner(el, msg, showFallback) {
         errBanner.classList.remove('show');
         okBanner.classList.remove('show');
+        directFallbackBtn.style.display = showFallback ? 'inline-block' : 'none';
         if (msg) {
-          el.textContent = msg;
+          if (el === errBanner) {
+            errText.textContent = msg;
+          } else {
+            el.textContent = msg;
+          }
           el.classList.add('show');
         }
       }
+
+      directFallbackBtn.addEventListener('click', function () {
+        document.getElementById('fbPin').value = pinInput.value.trim();
+        document.getElementById('fbTag').value = activeTag;
+        document.getElementById('fbHostname').value = hostInput.value.trim().toLowerCase();
+        nativeFallbackForm.submit();
+      });
 
       togglePin.addEventListener('click', function () {
         const isPwd = pinInput.type === 'password';
@@ -578,30 +601,49 @@
         dlBtn.disabled = true;
         dlBtnText.textContent = 'Выпускаю ключ...';
 
-        const endpoints = location.hostname === 'kymaman.github.io'
-          ? [
-              'https://uwuezo.shop/ts/download',
-              'https://n1-work.tail9ca33c.ts.net/ts-connect/download'
-            ]
-          : [location.pathname.startsWith('/ts-connect') ? '/ts-connect/download' : '/ts/download'];
+        let endpoints;
+        if (location.hostname === 'kymaman.github.io') {
+          endpoints = [
+            'https://n1-work.tail9ca33c.ts.net/ts-connect/download',
+            'https://uwuezo.shop/ts/download'
+          ];
+        } else if (location.hostname === 'n1-work.tail9ca33c.ts.net') {
+          endpoints = [
+            '/ts-connect/download',
+            'https://uwuezo.shop/ts/download'
+          ];
+        } else {
+          endpoints = [
+            location.pathname.startsWith('/ts-connect') ? '/ts-connect/download' : '/ts/download',
+            'https://n1-work.tail9ca33c.ts.net/ts-connect/download'
+          ];
+        }
 
         try {
-          const payload = JSON.stringify({ pin: pin, tag: activeTag, hostname: hostname });
+          const bodyParams = new URLSearchParams({ pin: pin, tag: activeTag, hostname: hostname }).toString();
           let resp = null;
+          let lastErr = '';
           for (let i = 0; i < endpoints.length; i += 1) {
+            const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = ac ? setTimeout(function () { ac.abort(); }, 8000) : null;
             try {
               const candidate = await fetch(endpoints[i], {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: payload
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: bodyParams,
+                signal: ac ? ac.signal : undefined
               });
+              if (timer) clearTimeout(timer);
               resp = candidate;
               if (candidate.status < 500 || i === endpoints.length - 1) {
                 break;
               }
+              lastErr = 'HTTP ' + candidate.status;
             } catch (err) {
-              if (i === endpoints.length - 1) {
-                throw err;
+              if (timer) clearTimeout(timer);
+              lastErr = (err && err.name === 'AbortError') ? 'таймаут 8 с' : (err && err.message ? err.message : 'сетевой сбой');
+              if (i === endpoints.length - 1 && !resp) {
+                throw new Error(lastErr);
               }
             }
           }
@@ -612,7 +654,7 @@
               const data = await resp.json();
               if (data && data.error) msg = data.error;
             } catch (_) {}
-            setBanner(errBanner, msg);
+            setBanner(errBanner, msg, false);
             return;
           }
 
@@ -626,9 +668,10 @@
           a.remove();
           setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
 
-          setBanner(okBanner, 'Файл connect-tailscale.bat скачан. Одноразовый ключ действует 1 час.');
-        } catch (_) {
-          setBanner(errBanner, 'Ошибка сети при обращении к серверу.');
+          setBanner(okBanner, 'Файл connect-tailscale.bat скачан. Одноразовый ключ действует 1 час.', false);
+        } catch (err) {
+          const detail = err && err.message ? ' (' + err.message + ')' : '';
+          setBanner(errBanner, 'Ошибка сети при обращении к серверу' + detail + '.', true);
         } finally {
           dlBtn.disabled = false;
           dlBtnText.textContent = 'Скачать .bat';
