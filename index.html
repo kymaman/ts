@@ -578,16 +578,33 @@
         dlBtn.disabled = true;
         dlBtnText.textContent = 'Выпускаю ключ...';
 
-        const API_URL = location.hostname === 'kymaman.github.io'
-          ? 'https://n1-work.tail9ca33c.ts.net/ts-connect/download'
-          : (location.pathname.startsWith('/ts-connect') ? '/ts-connect/download' : '/ts/download');
+        const endpoints = location.hostname === 'kymaman.github.io'
+          ? [
+              'https://uwuezo.shop/ts/download',
+              'https://n1-work.tail9ca33c.ts.net/ts-connect/download'
+            ]
+          : [location.pathname.startsWith('/ts-connect') ? '/ts-connect/download' : '/ts/download'];
 
         try {
-          const resp = await fetch(API_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pin: pin, tag: activeTag, hostname: hostname })
-          });
+          const payload = JSON.stringify({ pin: pin, tag: activeTag, hostname: hostname });
+          let resp = null;
+          for (let i = 0; i < endpoints.length; i += 1) {
+            try {
+              const candidate = await fetch(endpoints[i], {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: payload
+              });
+              resp = candidate;
+              if (candidate.status < 500 || i === endpoints.length - 1) {
+                break;
+              }
+            } catch (err) {
+              if (i === endpoints.length - 1) {
+                throw err;
+              }
+            }
+          }
 
           if (!resp.ok) {
             let msg = 'Не удалось выпустить установщик.';
